@@ -103,8 +103,11 @@ class SelfAligner():
                  epsilon=phon_config.epsilon,
                  verbose=False):
         if match_func is None:
-            match_func = self.get_match_func(theta)
-        self.match_func = match_func
+            self.match_func_theta = self.get_match_func(theta)
+            self.match_func = self.get_match_func(0.0)
+        else:
+            self.match_func_theta = match_func
+            self.match_func = match_func
         self.exact_match_func = \
             lambda seg1, seg2: 1.0 if seg1 == seg2 else 0.0
         self.theta = theta
@@ -166,20 +169,26 @@ class SelfAligner():
             for j in range(1, len(prefix)):
                 prefix_ = prefix[:j]
                 _suffix = prefix[j:]
-                self.aligner.match_func = self.match_func
+                # Use thresholded match function if segment similarities are
+                # bounded below by zero, to penalize spuriously long alignments.
+                self.aligner.match_func = self.match_func_theta
                 align = self.aligner.get_alignment( \
                     prefix_, _suffix, return_indices=True)
+                # Get unthresholded alignment score.
+                # todo: normalized by shorter span length?
+                self.aligner.match_func = self.match_func
                 score = self.aligner.get_alignment_score( \
                     align.strings[0], align.strings[1])
                 score = float(score)
-                # Normalize exact matches by max possible given span lengths.
+                # Get exact match score normalized by shorter span length.
+                # todo: skip normalization?
                 self.aligner.match_func = self.exact_match_func
                 exact_score = self.aligner.get_alignment_score( \
                     align.strings[0], align.strings[1])
                 (span1_len, span2_len) = SelfAlignment.get_span_lengths(align)
-                max_span_len = max(span1_len, span2_len)
-                if max_span_len > 0:
-                    exact_score = exact_score / max_span_len
+                min_span_len = min(span1_len, span2_len)
+                if min_span_len > 0:
+                    exact_score = exact_score / min_span_len
                 else:
                     exact_score = 0.0
                 # Create object for this alignment.
@@ -219,13 +228,14 @@ class SelfAlignment():
         self.align = align  # Alignment object (see string2string.alignment).
         # Lengths of aligned spans, and maximum span length.
         self.span1_len, self.span2_len = self.get_span_lengths(align)
-        self.max_span_len = max(self.span1_len, self.span2_len)
+        self.min_span_len = min(self.span1_len, self.span2_len)
 
     def __rep__(self):
         return f"SelfAlignment(score={self.score}, exact_score={self.exact_score}, x={self.x}, i={self.i}, j={self.j}, span1_len={self.span1_len}, span2_len={self.span2_len}, align={self.align})"
 
     def pprint(self, sep=" "):
-        # todo: add correspondence indices to aligned subparts
+        # todo: add correspondence indices to aligned spans,
+        # ignoring epsilons.
         x = self.x
         i = self.i
         j = self.j
