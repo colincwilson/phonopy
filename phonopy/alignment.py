@@ -169,35 +169,59 @@ class SelfAligner():
             for j in range(1, len(prefix)):
                 prefix_ = prefix[:j]
                 _suffix = prefix[j:]
+
                 # Use thresholded match function if segment similarities are
                 # bounded below by zero, to penalize spuriously long alignments.
                 self.aligner.match_func = self.match_func_theta
-                align = self.aligner.get_alignment( \
-                    prefix_, _suffix, return_indices=True)
-                # Get unthresholded alignment score.
-                # todo: normalized by shorter span length?
+                align = self.aligner.get_alignment(
+                    prefix_,
+                    _suffix,
+                    return_indices=True,
+                )
+
+                # Alignment span lengths.
+                # (span1_len, span2_len) = SelfAlignment.get_span_lengths(align)
+                # min_span_len = min(span1_len, span2_len)
+
+                # Unthresholded alignment score.
+                # note: not normalized by min_span_len
                 self.aligner.match_func = self.match_func
-                score = self.aligner.get_alignment_score( \
-                    align.strings[0], align.strings[1])
+                score = self.aligner.get_alignment_score(
+                    align.strings[0],
+                    align.strings[1],
+                )
                 score = float(score)
-                # Get exact match score normalized by shorter span length.
-                # todo: skip normalization?
+
+                # Aligned symbol pairs with scores.
+                alignment_pairs = self.aligner.get_alignment_pairs(
+                    align.strings[0],
+                    align.strings[1],
+                )
+                # score = float(score) / min_span_len \
+                #     if min_span_len > 0 else 0.0
+
+                # Exact match alignment score.
+                # note: not normalized by min_span_len
                 self.aligner.match_func = self.exact_match_func
-                exact_score = self.aligner.get_alignment_score( \
-                    align.strings[0], align.strings[1])
-                (span1_len, span2_len) = SelfAlignment.get_span_lengths(align)
-                min_span_len = min(span1_len, span2_len)
-                if min_span_len > 0:
-                    exact_score = exact_score / min_span_len
-                else:
-                    exact_score = 0.0
-                # Create object for this alignment.
-                salign = SelfAlignment(score=score,
-                                       exact_score=exact_score,
-                                       x=x,
-                                       i=i,
-                                       j=j,
-                                       align=align)
+                exact_score = self.aligner.get_alignment_score(
+                    align.strings[0],
+                    align.strings[1],
+                )
+                exact_score = float(exact_score)
+                # exact_score = float(exact_score) / min_span_len \
+                #     if min_span_len > 0 else 0.0
+
+                # Object for this alignment.
+                salign = SelfAlignment(
+                    score=score,
+                    exact_score=exact_score,
+                    x=x,
+                    i=i,
+                    j=j,
+                    align=align,
+                    alignment_pairs=alignment_pairs,
+                )
+
                 # Sort alignments by score, exact match score, order (idx).
                 ret.append((score, exact_score, idx, salign))
                 if score_best is None or score > score_best:
@@ -217,15 +241,17 @@ class SelfAligner():
 class SelfAlignment():
     """
     Self-alignment result.
+    todo: get aligned character pairs
     """
 
-    def __init__(self, score, exact_score, x, i, j, align):
+    def __init__(self, score, exact_score, x, i, j, align, alignment_pairs):
         self.score = score  # Alignment score.
         self.exact_score = exact_score  # Exact match score.
         self.x = x  # Source string/sequence.
         self.i = i  # Prefix position.
         self.j = j  # Split/offset position within prefix.
         self.align = align  # Alignment object (see string2string.alignment).
+        self.alignment_pairs = alignment_pairs  # Aligned character pairs with scores.
         # Lengths of aligned spans, and maximum span length.
         self.span1_len, self.span2_len = self.get_span_lengths(align)
         self.min_span_len = min(self.span1_len, self.span2_len)
