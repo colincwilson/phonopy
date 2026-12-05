@@ -580,7 +580,10 @@ to_str = ftrs2str
 # # # # # # # # # #
 # Feature-based similarity of segments.
 def cosine_similarity(vec1, vec2, feature_weights=None, theta=0.0):
-    """ (Weighted) Cosine similarity of two vectors. """
+    """
+    (Weighted) Cosine similarity of two vectors.
+    todo: use threshold theta
+    """
     if feature_weights is not None:
         vec1 = vec1 * feature_weights
         vec2 = vec2 * feature_weights
