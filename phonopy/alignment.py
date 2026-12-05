@@ -284,11 +284,14 @@ class SelfAlignment():
         else:
             x_ = list(x)
 
-        y = x_[:span1[0]] \
-            + ["⟨"] + x_[span1[0]:span1[1]] + ["⟩"] \
-            + x_[span1[1]:span2[0]] \
-            + ["⟨"] + x_[span2[0]:span2[1]] + ["⟩"] \
-            + x_[span2[1]:]
+        # Place brackets around each aligned span.
+        y = x_[:span1[0]]
+        if span1[0] < span1[1]:
+            y += ["⟨"] + x_[span1[0]:span1[1]] + ["⟩"]
+        y += x_[span1[1]:span2[0]]
+        if span2[0] < span2[1]:
+            y += ["⟨"] + x_[span2[0]:span2[1]] + ["⟩"]
+        y += x_[span2[1]:]
         y = " ".join(y)
 
         return y
@@ -345,7 +348,7 @@ if __name__ == "__main__":
     print(x_str)
     salign = self_aligner.get_alignment(x_str, sep="", incremental=False)[0]
     print(salign)
-    print(self_aligner.markup_alignment(salign, sep=""))
+    print(salign.pprint(sep=""))
     sys.exit(0)
 
     #x_str = "s a t u s a t u ɲ a"
