@@ -259,6 +259,10 @@ class SelfAlignment():
     def __rep__(self):
         return f"SelfAlignment(score={self.score}, exact_score={self.exact_score}, x={self.x}, i={self.i}, j={self.j}, span1_len={self.span1_len}, span2_len={self.span2_len}, align={self.align})"
 
+    def __str__(self):
+        ret = f"{self.pprint()} (score={self.score:0.3f}, exact_score={self.exact_score}, min_span_len={self.min_span_len})"
+        return ret
+
     def pprint(self, sep=" "):
         # todo: add correspondence indices to aligned spans,
         # ignoring epsilons.
@@ -337,25 +341,34 @@ if __name__ == "__main__":
 
     # Self-alignment examples.
     self_aligner = SelfAligner(epsilon=phon_config.epsilon)
+
+    x = "mloya-mlayu"  # Javanes echo reduplication.
+    x = x.replace("-", "")
+    x = strings.str_sep(x)
+    salign = self_aligner.get_alignment(x)[0][-1]
+    print(salign)
+
+    sys.exit(0)
+
     examples = [
         "satu-satuɲa", "kəkaseh-kəkaseh", "sə-səpet", "asal-usol",
         "llama-llama", "doggy-oggy", "piggy-wiggy", "snalnal", "snalfak",
         "wofewo"
     ]
-    x_str = examples[2]
-    x_str = [x_str[i] for i in range(len(x_str)) if x_str[i] != "-"]
-    x_str = "".join(x_str)
-    print(x_str)
-    salign = self_aligner.get_alignment(x_str, sep="", incremental=False)[0]
+    x = examples[2]
+    x = [x[i] for i in range(len(x)) if x[i] != "-"]
+    x = "".join(x)
+    print(x)
+    salign = self_aligner.get_alignment(x, sep="", incremental=False)[0]
     print(salign)
     print(salign.pprint(sep=""))
     sys.exit(0)
 
-    #x_str = "s a t u s a t u ɲ a"
-    x_str = "s ə s ə p e t"
-    x_str_ = x_str.split(" ")
-    x_prefix = x_str_[:4]
-    x_suffix = x_str_[4:]
+    #x = "s a t u s a t u ɲ a"
+    x = "s ə s ə p e t"
+    x = x_str.split(" ")
+    x_prefix = x[:4]
+    x_suffix = x[4:]
     print(x_prefix, x_suffix)
 
     def match_func(seg1, seg2):
