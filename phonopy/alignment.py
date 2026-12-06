@@ -235,6 +235,7 @@ class SelfAligner():
 
         ret = list(ret)
         heapq.heapify_max(ret)
+        ret = [heapq.heappop_max(ret)[-1] for _ in range(len(ret))]
         return ret
 
 
@@ -345,7 +346,7 @@ if __name__ == "__main__":
     x = "mloya-mlayu"  # Javanes echo reduplication.
     x = x.replace("-", "")
     x = strings.str_sep(x)
-    salign = self_aligner.get_alignment(x)[0][-1]
+    salign = self_aligner.get_alignment(x)[0]
     print(salign)
 
     sys.exit(0)
@@ -361,7 +362,6 @@ if __name__ == "__main__":
     print(x)
     salign = self_aligner.get_alignment(x, sep="", incremental=False)[0]
     print(salign)
-    print(salign.pprint(sep=""))
     sys.exit(0)
 
     #x = "s a t u s a t u ɲ a"
