@@ -232,6 +232,20 @@ def str_pad2(input_, output_=None, sep=" ", pad=None, edge="end"):
     return (input_, output_)
 
 
+def str_replace(word, reps={}):
+    """
+    Apply dictionary of replacements to string(s).
+    """
+    if isinstance(word, collection_types):
+        return [str_replace(w, reps) for w in word]
+    ret = word
+    # Longer replacements (by key / input string) take priority.
+    reps = dict(sorted(reps.items(), reverse=True))
+    for s, r in reps.items():
+        ret = re.sub(s, r, ret)
+    return ret
+
+
 def str_subs(word, subs={}, sep=" "):
     """
     Change transcription by applying dictionary of
@@ -240,13 +254,14 @@ def str_subs(word, subs={}, sep=" "):
     note: alternative to native str.maketrans / 
     str.translate for space-separated segment sequences.
     """
-    # Longer substitutions (by key / input string) take priority.
-    subs = dict(sorted(subs.items(), reverse=True))
     if isinstance(word, collection_types):
         return [str_subs(w, subs, sep) for w in word]
     if sep is None:
         sep = ""
     ret = word.split(sep) if sep else word
+
+    # Longer substitutions (by key / input string) take priority.
+    subs = dict(sorted(subs.items(), reverse=True))
     for s, r in subs.items():
         ret = [subs[x] if x in subs else x for x in ret]
     ret = sep.join(ret)
