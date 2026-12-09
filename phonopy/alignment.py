@@ -101,6 +101,7 @@ class SelfAligner():
     def __init__(self,
                  match_func=None,
                  theta=0.75,
+                 gamma=0.,
                  epsilon=phon_config.epsilon,
                  verbose=False):
         if match_func is None:
@@ -112,6 +113,7 @@ class SelfAligner():
         self.exact_match_func = \
             lambda seg1, seg2: 1.0 if seg1 == seg2 else 0.0
         self.theta = theta
+        self.gamma = gamma
         self.epsilon = epsilon
         self.aligner = SmithWaterman(match_func=match_func, gap_sym=epsilon)
         self.verbose = verbose
@@ -133,13 +135,21 @@ class SelfAligner():
 
         return match_func
 
-    def get_alignment(self, x, sep=" ", incremental=True, verbose=None):
+    def get_alignment(self,
+                      x,
+                      gamma=None,
+                      sep=" ",
+                      incremental=True,
+                      verbose=None):
         """
         Find the best alignment of non-overlapping substrings of a 
         string/tuple/list using the Smith-Waterman algorithm.
         If incremental is True, process each prefix of the string and 
         return the best alignment for each prefix.
         """
+        if gamma is None:
+            gamma = self.gamma
+
         if isinstance(x, (list, tuple)):
             x_ = x
         elif sep is not None and sep != "":
@@ -161,15 +171,15 @@ class SelfAligner():
 
         # Iterative over prefixes.
         idx = 0
-        for i in prefix_posns:
-            prefix = x_[:i]
+        for l in prefix_posns:
+            prefix = x_[:l]
             # Find best alignment within prefix.
             salign_best = None
             score_best = None
             # Iterate over split/offset points within prefix.
-            for j in range(1, len(prefix)):
-                prefix_ = prefix[:j]
-                _suffix = prefix[j:]
+            for k in range(1, len(prefix)):
+                prefix_ = prefix[:k]
+                _suffix = prefix[k:]
 
                 # Use thresholded match function if segment similarities are
                 # bounded below by zero, to penalize spuriously long alignments.
@@ -177,12 +187,9 @@ class SelfAligner():
                 align = self.aligner.get_alignment(
                     prefix_,
                     _suffix,
+                    gamma=gamma,
                     return_indices=True,
                 )
-
-                # Alignment span lengths.
-                # (span1_len, span2_len) = SelfAlignment.get_span_lengths(align)
-                # min_span_len = min(span1_len, span2_len)
 
                 # Unthresholded alignment score.
                 # note: not normalized by min_span_len
@@ -212,13 +219,17 @@ class SelfAligner():
                 # exact_score = float(exact_score) / min_span_len \
                 #     if min_span_len > 0 else 0.0
 
+                # Penalty for non-contiguity.
+                gamma_score = align.gamma_score
+
                 # Object for this alignment.
                 salign = SelfAlignment(
                     score=score,
                     exact_score=exact_score,
+                    gamma_score=gamma_score,
                     x=x,
-                    i=i,
-                    j=j,
+                    k=k,
+                    l=l,
                     align=align,
                     alignment_pairs=alignment_pairs,
                 )
@@ -228,11 +239,10 @@ class SelfAligner():
                 if score_best is None or score > score_best:
                     score_best = score
                     salign_best = salign
-                    offset_best = j
                 idx += 1
 
             if verbose_flag:
-                print(f"prefix len {i}, {salign_best.pprint()}, {score_best}")
+                print(f"prefix len {p}, {salign_best.pprint()}, {score_best}")
 
         ret = list(ret)
         heapq.heapify_max(ret)
@@ -246,12 +256,14 @@ class SelfAlignment():
     todo: get aligned character pairs
     """
 
-    def __init__(self, score, exact_score, x, i, j, align, alignment_pairs):
+    def __init__(self, score, exact_score, gamma_score, x, k, l, align,
+                 alignment_pairs):
         self.score = score  # Alignment score.
         self.exact_score = exact_score  # Exact match score.
+        self.gamma_score = gamma_score  # Penalty for non-contiguity.
         self.x = x  # Source string/sequence.
-        self.i = i  # Prefix position.
-        self.j = j  # Split/offset position within prefix.
+        self.k = k  # Split/offset position within prefix.
+        self.l = l  # Prefix length.
         self.align = align  # Alignment object (see string2string.alignment).
         self.alignment_pairs = alignment_pairs  # Aligned character pairs with scores.
         # Lengths of aligned spans, and maximum span length.
@@ -259,18 +271,18 @@ class SelfAlignment():
         self.min_span_len = min(self.span1_len, self.span2_len)
 
     def __rep__(self):
-        return f"SelfAlignment(score={self.score}, exact_score={self.exact_score}, x={self.x}, i={self.i}, j={self.j}, span1_len={self.span1_len}, span2_len={self.span2_len}, align={self.align})"
+        return f"SelfAlignment(score={self.score}, exact_score={self.exact_score}, gamma_score={self.gamma_score}, x={self.x}, k={self.k}, l={self.l}, span1_len={self.span1_len}, span2_len={self.span2_len}, align={self.align})"
 
     def __str__(self):
-        ret = f"{self.pprint()} (score={self.score:0.3f}, exact_score={self.exact_score}, min_span_len={self.min_span_len})"
+        ret = f"{self.pprint()} (score={self.score:0.3f}, exact_score={self.exact_score}, gamma_score={self.gamma_score:0.3f}, min_span_len={self.min_span_len})"
         return ret
 
     def pprint(self, sep=" "):
         # todo: add correspondence indices to aligned spans,
         # ignoring epsilons.
         x = self.x
-        i = self.i
-        j = self.j
+        k = self.k
+        l = self.l
         align = self.align
         align_seqs = align.seqs
         align_indices = align.indices
@@ -280,7 +292,7 @@ class SelfAlignment():
         if align_indices is None:
             return None
 
-        span1, span2 = self.adjust_indices(align, j)
+        span1, span2 = self.adjust_indices(align, k)
 
         if isinstance(x, (list, tuple)):
             x_ = x
@@ -344,9 +356,10 @@ if __name__ == "__main__":
     self_aligner = SelfAligner(epsilon=phon_config.epsilon)
 
     x = "mloya-mlayu"  # Javanes echo reduplication.
+    x = "abcd-cdab"  # Overlapping substrings.
     x = x.replace("-", "")
     x = strings.str_sep(x)
-    salign = self_aligner.get_alignment(x)[0]
+    salign = self_aligner.get_alignment(x, gamma=0.0)[0]
     print(salign)
 
     sys.exit(0)
