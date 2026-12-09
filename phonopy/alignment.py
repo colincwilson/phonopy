@@ -11,10 +11,9 @@ from pprint import pprint
 #import panphon
 #sys.path.append("/home/colin/Library/Python/string2string")
 #from string2string.alignment import NeedlemanWunsch, SmithWaterman
-from alignment_core import NeedlemanWunsch, SmithWaterman
-
 from phonopy import config as phon_config
 from phonopy import (features, strings)
+from phonopy.alignment_core import NeedlemanWunsch, SmithWaterman
 
 fm = features.read_features()
 
