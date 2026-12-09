@@ -3,11 +3,11 @@
 
 #import multiprocessing
 from collections import deque, namedtuple
-from joblib import Parallel, delayed
-from tqdm import tqdm
-from typing import List, Union, Tuple, Optional
+#from joblib import Parallel, delayed
+#from tqdm import tqdm
+#from typing import List, Union, Tuple, Optional
 import numpy as np
-from string2string.misc.basic_functions import cartesian_product
+#from string2string.misc.basic_functions import cartesian_product
 
 Alignment = namedtuple('Alignment',
                        ['seqs', 'indices', 'score', 'score_matrix'],
@@ -203,7 +203,7 @@ class NeedlemanWunsch(StringAlignment):
         .. note::
             * The score matrix is assumed to be a 2D numpy array.
             * There might be multiple optimal alignments. This function returns one of the optimal alignments.
-            * The backtracking step has a time complexity of :math:`O(m + n)`, where :math:`n` and :math:`m` are the lengths of the strings str1 and str2, respectively.
+            * The backtracking step has a time complexity of :math:`O(m + n)`, where :math:`n` and :math:`m` are the lengths of the sequences seq1 and seq2, respectively.
         """
 
         # Lengths of the sequences.
@@ -263,7 +263,7 @@ class NeedlemanWunsch(StringAlignment):
         # Return the aligned sequences.
         aligned_seq1 = tuple(aligned_seq1)
         aligned_seq2 = tuple(aligned_seq2)
-        ret = Alignment(strings=(aligned_seq1, aligned_seq2))
+        ret = Alignment(seqs=(aligned_seq1, aligned_seq2))
         return ret
 
     def get_alignment(
@@ -295,22 +295,22 @@ class NeedlemanWunsch(StringAlignment):
 
         # Initialize the first row and column of the score matrix.
         for i in range(1, len1 + 1):
-            score_matrix[i, 0] = score_matrix[i - 1, 0] + self.get_gap_weight(
-                str1[i - 1])
+            score_matrix[i, 0] = score_matrix[i - 1, 0] \
+                + self.get_gap_weight(seq1[i - 1])
         for j in range(1, len2 + 1):
-            score_matrix[0, j] = score_matrix[0, j - 1] + self.get_gap_weight(
-                str2[j - 1])
+            score_matrix[0, j] = score_matrix[0, j - 1] \
+                + self.get_gap_weight(seq2[j - 1])
 
         # Dynamic programming algorithm.
         for i in range(1, len1 + 1):
             for j in range(1, len2 + 1):
                 # Get the scores of the three possible paths.
                 match_score = score_matrix[i - 1, j - 1] + \
-                    self.get_match_weight(str1[i - 1], str2[j - 1])
+                    self.get_match_weight(seq1[i - 1], seq2[j - 1])
                 delete_score = score_matrix[i - 1, j] + \
-                    self.get_gap_weight(str1[i - 1])
+                    self.get_gap_weight(seq1[i - 1])
                 insert_score = score_matrix[i, j - 1] + \
-                    self.get_gap_weight(str2[j - 1])
+                    self.get_gap_weight(seq2[j - 1])
 
                 # Get the maximum score.
                 max_score = max(match_score, delete_score, insert_score)
@@ -319,7 +319,7 @@ class NeedlemanWunsch(StringAlignment):
                 score_matrix[i, j] = max_score
 
         # Get the alignment.
-        ret = self.backtrack(score_matrix, str1, str2)
+        ret = self.backtrack(score_matrix, seq1, seq2)
 
         # Return the alignment and the score matrix.
         if return_score_matrix:
@@ -415,11 +415,11 @@ class SmithWaterman(NeedlemanWunsch):
         while score_matrix[i, j] != 0:
             # Get the scores of the three possible paths.
             match_score = score_matrix[i - 1, j - 1] \
-                + self.get_match_weight(str1[i - 1], str2[j - 1])
+                + self.get_match_weight(seq1[i - 1], seq2[j - 1])
             delete_score = score_matrix[i - 1, j] \
-                + self.get_gap_weight(str1[i - 1])
+                + self.get_gap_weight(seq1[i - 1])
             insert_score = score_matrix[i, j - 1] \
-                + self.get_gap_weight(str2[j - 1])
+                + self.get_gap_weight(seq2[j - 1])
 
             # Get the maximum score.
             max_score = max(match_score, delete_score, insert_score)
@@ -448,10 +448,10 @@ class SmithWaterman(NeedlemanWunsch):
         aligned_seq2 = tuple(aligned_seq2)
 
         if return_indices:
-            ret = Alignment(strings=(aligned_seq1, aligned_seq2),
+            ret = Alignment(seqs=(aligned_seq1, aligned_seq2),
                             indices=((i, end_i), (j, end_j)))
         else:
-            ret = Alignment(strings=(aligned_seq1, aligned_seq2))
+            ret = Alignment(seqs=(aligned_seq1, aligned_seq2))
 
         # Return the aligned sequences, optionally with range indices.
         return ret

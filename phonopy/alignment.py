@@ -9,8 +9,9 @@ from collections import namedtuple
 from pprint import pprint
 
 #import panphon
-sys.path.append("/home/colin/Library/Python/string2string")
-from string2string.alignment import NeedlemanWunsch, SmithWaterman
+#sys.path.append("/home/colin/Library/Python/string2string")
+#from string2string.alignment import NeedlemanWunsch, SmithWaterman
+from alignment_core import NeedlemanWunsch, SmithWaterman
 
 from phonopy import config as phon_config
 from phonopy import (features, strings)
@@ -31,7 +32,7 @@ class Aligner():
             match_func = self.match_func_default
         self.match_func = match_func
         self.epsilon = epsilon
-        self.aligner = NeedlemanWunsch(match_func=match_func, gap_char=epsilon)
+        self.aligner = NeedlemanWunsch(match_func=match_func, gap_sym=epsilon)
 
     def match_func_default(self, seg1, seg2):
         """
@@ -61,8 +62,8 @@ class Aligner():
         alignment.
         """
         epsilon = self.epsilon
-        seq1, seq2 = align.strings
-        edits = list(zip(seq1.split(" | "), seq2.split(" | ")))
+        seq1, seq2 = align.seqs
+        edits = list(zip(seq1, seq2))
 
         # Collapse consecutive insertions or deletions.
         collapsed_edits = []
@@ -112,7 +113,7 @@ class SelfAligner():
             lambda seg1, seg2: 1.0 if seg1 == seg2 else 0.0
         self.theta = theta
         self.epsilon = epsilon
-        self.aligner = SmithWaterman(match_func=match_func, gap_char=epsilon)
+        self.aligner = SmithWaterman(match_func=match_func, gap_sym=epsilon)
         self.verbose = verbose
 
     def get_match_func(self, theta):
@@ -187,15 +188,15 @@ class SelfAligner():
                 # note: not normalized by min_span_len
                 self.aligner.match_func = self.match_func
                 score = self.aligner.get_alignment_score(
-                    align.strings[0],
-                    align.strings[1],
+                    align.seqs[0],
+                    align.seqs[1],
                 )
                 score = float(score)
 
                 # Aligned symbol pairs with scores.
                 alignment_pairs = self.aligner.get_alignment_pairs(
-                    align.strings[0],
-                    align.strings[1],
+                    align.seqs[0],
+                    align.seqs[1],
                 )
                 # score = float(score) / min_span_len \
                 #     if min_span_len > 0 else 0.0
@@ -204,8 +205,8 @@ class SelfAligner():
                 # note: not normalized by min_span_len
                 self.aligner.match_func = self.exact_match_func
                 exact_score = self.aligner.get_alignment_score(
-                    align.strings[0],
-                    align.strings[1],
+                    align.seqs[0],
+                    align.seqs[1],
                 )
                 exact_score = float(exact_score)
                 # exact_score = float(exact_score) / min_span_len \
@@ -271,11 +272,10 @@ class SelfAlignment():
         i = self.i
         j = self.j
         align = self.align
-        align_strings = align.strings
+        align_seqs = align.seqs
         align_indices = align.indices
-        if align_strings is None \
-            or align_strings[0] == "" \
-                or align_strings[1] == "":
+        if align_seqs is None or len(align_seqs[0]) == 0 or len(
+                align_seqs[1]) == 0:
             return None
         if align_indices is None:
             return None
@@ -381,8 +381,7 @@ if __name__ == "__main__":
             theta=0.75,
             indel_weight=-1.0)
 
-    aligner = SmithWaterman(match_func=match_func,
-                            gap_char=phon_config.epsilon)
+    aligner = SmithWaterman(match_func=match_func, gap_sym=phon_config.epsilon)
     align = aligner.get_alignment(x_prefix,
                                   x_suffix,
                                   return_indices=True,
