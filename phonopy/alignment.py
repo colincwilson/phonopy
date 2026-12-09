@@ -109,7 +109,7 @@ class SelfAligner():
         else:
             self.match_func_theta = match_func
             self.match_func = match_func
-        self.exact_match_func = \
+        self.match_func_exact = \
             lambda seg1, seg2: 1.0 if seg1 == seg2 else 0.0
         self.theta = theta
         self.gamma = gamma
@@ -209,23 +209,23 @@ class SelfAligner():
 
                 # Exact match alignment score.
                 # note: not normalized by min_span_len
-                self.aligner.match_func = self.exact_match_func
-                exact_score = self.aligner.get_alignment_score(
+                self.aligner.match_func = self.match_func_exact
+                score_exact = self.aligner.get_alignment_score(
                     align.seqs[0],
                     align.seqs[1],
                 )
-                exact_score = float(exact_score)
-                # exact_score = float(exact_score) / min_span_len \
+                score_exact = float(score_exact)
+                # score_exact = float(score_exact) / min_span_len \
                 #     if min_span_len > 0 else 0.0
 
                 # Penalty for non-contiguity.
-                gamma_score = align.gamma_score
+                score_gamma = align.score_gamma
 
                 # Object for this alignment.
                 salign = SelfAlignment(
                     score=score,
-                    exact_score=exact_score,
-                    gamma_score=gamma_score,
+                    score_exact=score_exact,
+                    score_gamma=score_gamma,
                     x=x,
                     k=k,
                     l=l,
@@ -234,7 +234,7 @@ class SelfAligner():
                 )
 
                 # Sort alignments by score, exact match score, order (idx).
-                ret.append((score, exact_score, idx, salign))
+                ret.append((score, score_exact, idx, salign))
                 if score_best is None or score > score_best:
                     score_best = score
                     salign_best = salign
@@ -255,11 +255,11 @@ class SelfAlignment():
     todo: get aligned character pairs
     """
 
-    def __init__(self, score, exact_score, gamma_score, x, k, l, align,
+    def __init__(self, score, score_exact, score_gamma, x, k, l, align,
                  alignment_pairs):
         self.score = score  # Alignment score.
-        self.exact_score = exact_score  # Exact match score.
-        self.gamma_score = gamma_score  # Penalty for non-contiguity.
+        self.score_exact = score_exact  # Exact match score.
+        self.score_gamma = score_gamma  # Penalty for non-contiguity.
         self.x = x  # Source string/sequence.
         self.k = k  # Split/offset position within prefix.
         self.l = l  # Prefix length.
@@ -270,10 +270,10 @@ class SelfAlignment():
         self.min_span_len = min(self.span1_len, self.span2_len)
 
     def __rep__(self):
-        return f"SelfAlignment(score={self.score}, exact_score={self.exact_score}, gamma_score={self.gamma_score}, x={self.x}, k={self.k}, l={self.l}, span1_len={self.span1_len}, span2_len={self.span2_len}, align={self.align})"
+        return f"SelfAlignment(score={self.score}, score_exact={self.score_exact}, score_gamma={self.score_gamma}, x={self.x}, k={self.k}, l={self.l}, span1_len={self.span1_len}, span2_len={self.span2_len}, align={self.align})"
 
     def __str__(self):
-        ret = f"{self.pprint()} (score={self.score:0.3f}, exact_score={self.exact_score}, gamma_score={self.gamma_score:0.3f}, min_span_len={self.min_span_len})"
+        ret = f"{self.pprint()} (score={self.score:0.3f}, score_exact={self.score_exact}, score_gamma={self.score_gamma:0.3f}, min_span_len={self.min_span_len})"
         return ret
 
     def pprint(self, sep=" "):

@@ -6,7 +6,7 @@ import numpy as np
 
 Alignment = namedtuple(
     "Alignment",
-    ["seqs", "indices", "score", "gamma_score", "score_matrix"],
+    ["seqs", "indices", "score", "score_gamma", "score_matrix"],
     defaults=(None, None, 0., 0., None),
 )
 
@@ -548,8 +548,8 @@ class SmithWaterman(NeedlemanWunsch):
         # Calculate total gamma penalty for the alignment based on its start and end positions.
         if gamma != 0:
             (start_i, end_i), (start_j, end_j) = align.indices
-            gamma_score = gamma * (len1 - end_i) + gamma * start_j
-            align = align._replace(gamma_score=gamma_score)
+            score_gamma = gamma * (len1 - end_i) + gamma * start_j
+            align = align._replace(score_gamma=score_gamma)
 
         if return_score_matrix:
             align = align._replace(score_matrix=score_matrix)

@@ -1,8 +1,8 @@
 # Container for global variables in string environment.
 
 epsilon = "ϵ"  # avoid "ε" (confusable with IPA), alt. "𝜀"
-bos = "⋊"  # beginning of string / start token; alt. "⊢", ">", <s>, <bos>
-eos = "⋉"  # end of string / end token; alt. "⊣", "<", </s>, <eos>
+bos = "⋊"  # beginning of string / start token; alt. "⊢", ">", "<s>", "<bos>"
+eos = "⋉"  # end of string / end token; alt. "⊣", "<", "</s>", "<eos>"
 
 
 def init(param):
