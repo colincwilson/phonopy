@@ -134,11 +134,12 @@ class SelfAligner():
 
         return match_func
 
-    def get_gaps(self, align):
+    def get_gaps(self, k, l, align):
         """
         Get offsets/gaps in a self-alignment.
         """
-        len1, len2 = len(align.seqs[0]), len(align.seqs[1])
+        len1 = k
+        len2 = l - k
         (start_i, end_i), (start_j, end_j) = align.indices
         gap_start = start_i  # Gap from start of seq1.
         gap_end = len2 - end_j  # Gap from end of seq2.
@@ -191,6 +192,7 @@ class SelfAligner():
             for k in range(1, len(prefix)):
                 seq1 = prefix[:k]
                 seq2 = prefix[k:]
+                # print(seq1, seq2)
 
                 # Use thresholded match function if segment similarities are
                 # bounded below by zero, to penalize spuriously long alignments.
@@ -222,7 +224,7 @@ class SelfAligner():
                 score_exact = float(score_exact)
 
                 # Offsets/gaps in a self-alignment
-                gap_start, gap_end, gap_contig = self.get_gaps(align)
+                gap_start, gap_end, gap_contig = self.get_gaps(k, l, align)
 
                 # Aligned symbol pairs with scores.
                 alignment_pairs = self.aligner.get_alignment_pairs(
@@ -287,7 +289,7 @@ class SelfAlignment():
         return f"SelfAlignment(seq={self.seq}, k={self.k}, l={self.l}, align={self.align}, alignment_pairs={self.alignment_pairs}, gap_start={self.gap_start}, gap_end={self.gap_end}, gap_contig={self.gap_contig}, span1_len={self.span1_len}, span2_len={self.span2_len}, min_span_len={self.min_span_len})"
 
     def __str__(self):
-        ret = f"{self.pprint()} (score={self.score:0.3f}, score_exact={self.score_exact}, gap_start={self.gap_start}, gap_end={self.gap_end}, gap_contig={self.gap_contig}, min_span_len={self.min_span_len})"
+        ret = f"{self.pprint()} (k={self.k}, l={self.l}, score={self.score:0.3f}, score_exact={self.score_exact}, gap_start={self.gap_start}, gap_end={self.gap_end}, gap_contig={self.gap_contig}, min_span_len={self.min_span_len})"
         return ret
 
     def pprint(self, sep=" "):
@@ -295,6 +297,7 @@ class SelfAlignment():
         # ignoring epsilons.
         seq = self.seq
         k = self.k
+        l = self.l
         align = self.align
         align_seqs = align.seqs
         align_indices = align.indices
@@ -313,16 +316,18 @@ class SelfAlignment():
         else:
             seq_ = list(seq)
 
-        # Place brackets around each aligned span.
-        ret = seq_[:span1[0]]
+        # Mark up aligned spans, split point, and prefix length.
         if span1[0] < span1[1]:
-            ret += ["⟨"] + seq_[span1[0]:span1[1]] + ["⟩"]
-        ret += seq_[span1[1]:span2[0]]
+            seq_[span1[0]] = "⟨=" + seq_[span1[0]]
+            seq_[span1[1] - 1] = seq_[span1[1] - 1] + "=⟩"
         if span2[0] < span2[1]:
-            ret += ["⟨"] + seq_[span2[0]:span2[1]] + ["⟩"]
-        ret += seq_[span2[1]:]
-        ret = " ".join(ret)
-
+            seq_[span2[0]] = "⟨=" + seq_[span2[0]]
+            seq_[span2[1] - 1] = seq_[span2[1] - 1] + "=⟩"
+        seq_[span1[0]] = "[=" + seq_[span1[0]]
+        seq_[k] = "|=" + seq_[k]
+        seq_[l - 1] = seq_[l - 1] + "=]"
+        ret = " ".join(seq_)
+        ret = ret.replace("=", " ")
         return ret
 
     @classmethod
@@ -367,11 +372,14 @@ if __name__ == "__main__":
     self_aligner = SelfAligner(epsilon=phon_config.epsilon)
 
     x = "mloya-mlayu"  # Javanes echo reduplication.
-    x = "abcd-cdab"  # Overlapping substrings.
-    x = x.replace("-", "")
-    x = strings.str_sep(x)
-    salign = self_aligner.get_alignment(x, gamma=0.0)[0]
-    print(salign)
+
+    xs = ["abcdcdab", "ababcd"]
+    for x in xs:
+        x = x.replace("-", "")
+        x = strings.str_sep(x)
+        print(x)
+        salign = self_aligner.get_alignment(x, gamma=0.0)[0]
+        print(salign)
 
     sys.exit(0)
 
