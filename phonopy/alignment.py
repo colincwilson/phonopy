@@ -232,16 +232,16 @@ class SelfAligner():
 
                 # Object for this alignment.
                 salign = SelfAlignment(
+                    seq=seq,
+                    k=k,
+                    l=l,
+                    align=align,
+                    alignment_pairs=alignment_pairs,
                     score=score,
                     score_exact=score_exact,
                     gap_start=gap_start,
                     gap_end=gap_end,
                     gap_contig=gap_contig,
-                    x=x,
-                    k=k,
-                    l=l,
-                    align=align,
-                    alignment_pairs=alignment_pairs,
                 )
 
                 # Sort alignments by score, exact match score, order (idx).
@@ -275,8 +275,6 @@ class SelfAlignment():
         self.alignment_pairs = alignment_pairs  # Aligned character pairs with scores.
         self.score = score  # Alignment score.
         self.score_exact = score_exact  # Exact match score.
-        self.gap_start = align.indices[0][0]  # Gap from start of seq1.
-        self.score_gamma = score_gamma  # Penalty for non-contiguity.
         self.gap_start = gap_start  # Gap from start of seq1.
         self.gap_end = gap_end  # Gap from end of seq2.
         self.gap_contig = gap_contig  # Contiguity gap.

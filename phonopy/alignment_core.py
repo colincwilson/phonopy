@@ -491,14 +491,6 @@ class SmithWaterman(NeedlemanWunsch):
             best_end=best_end,
         )
 
-        # Offsets/gaps in alignment.
-        start_gap, end_gap, contig_gap = self.get_gaps(align)
-        align = align._replace(
-            start_gap=start_gap,
-            end_gap=end_gap,
-            contig_gap=contig_gap,
-        )
-
         # Score matrix.
         if return_score_matrix:
             align = align._replace(score_matrix=score_matrix)
