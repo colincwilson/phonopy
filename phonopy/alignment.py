@@ -1,11 +1,10 @@
-# Alignment (including self-alignment) and identification of contextual edits
-# of strings or other sequences, possibly weighted by feature similarity.
+# Alignment (including self-alignment) and identification of contextual
+# edits of strings or other sequences, possibly weighted by feature similarity.
 # todo: add other (self-)alignment methods, see wyfst/extra
-import re, sys
+import sys
 import heapq
 import numpy as np
 import matplotlib.pyplot as plt
-from collections import namedtuple
 from pprint import pprint
 
 #import panphon
@@ -22,8 +21,7 @@ fm = features.read_features()
 
 class Aligner():
     """
-    Aligner for pairs of sequences (strings / lists / tuples) using the
-    Needleman-Wunsch algorithm.
+    Aligner for pairs of sequences (strings / lists / tuples) using the Needleman-Wunsch algorithm.
     """
 
     def __init__(self, match_func=None, epsilon=phon_config.epsilon):
@@ -57,8 +55,7 @@ class Aligner():
 
     def get_edits(self, align):
         """
-        Get edit operations (insertions, deletions, substitutions) from an
-        alignment.
+        Get edit operations (insertions, deletions, substitutions) from an alignment.
         """
         epsilon = self.epsilon
         seq1, seq2 = align.seqs
@@ -93,13 +90,14 @@ class Aligner():
 
 class SelfAligner():
     """
-    Self-aligner for a single sequence (string / list / tuple) using the
-    Smith-Waterman algorithm.
+    Self-aligner for a single sequence (string / list / tuple) using the Smith-Waterman algorithm.
     """
 
     def __init__(self,
                  match_func=None,
                  theta=0.75,
+                 alpha=0.,
+                 beta=0.,
                  gamma=0.,
                  epsilon=phon_config.epsilon,
                  verbose=False):
@@ -112,6 +110,8 @@ class SelfAligner():
         self.match_func_exact = \
             lambda seg1, seg2: 1.0 if seg1 == seg2 else 0.0
         self.theta = theta
+        self.alpha = alpha
+        self.beta = beta
         self.gamma = gamma
         self.epsilon = epsilon
         self.aligner = SmithWaterman(match_func=match_func, gap_sym=epsilon)
@@ -134,60 +134,73 @@ class SelfAligner():
 
         return match_func
 
+    def get_gaps(self, align):
+        """
+        Get offsets/gaps in a self-alignment.
+        """
+        len1, len2 = len(align.seqs[0]), len(align.seqs[1])
+        (start_i, end_i), (start_j, end_j) = align.indices
+        gap_start = start_i  # Gap from start of seq1.
+        gap_end = len2 - end_j  # Gap from end of seq2.
+        gap_contig = (len1 - end_i) + start_j  # Contiguity gap.
+        return (gap_start, gap_end, gap_contig)
+
     def get_alignment(self,
-                      x,
+                      seq,
+                      alpha=None,
+                      beta=None,
                       gamma=None,
                       sep=" ",
-                      incremental=True,
+                      incremental=False,
                       verbose=None):
         """
-        Find the best alignment of non-overlapping substrings of a 
-        string/tuple/list using the Smith-Waterman algorithm.
-        If incremental is True, process each prefix of the string and 
-        return the best alignment for each prefix.
+        Find the best alignment of non-overlapping substrings of a string/tuple/list using the Smith-Waterman algorithm. If incremental is True, process each prefix of the string and return the best alignment for each prefix.
         """
-        if gamma is None:
-            gamma = self.gamma
+        # Gap penalties.
+        alpha = self.alpha if alpha is None else alpha
+        beta = self.beta if beta is None else beta
+        gamma = self.gamma if gamma is None else gamma
+        verbose = self.verbose if verbose is None else verbose
 
-        if isinstance(x, (list, tuple)):
-            x_ = x
+        # Sequence for self-alignment.
+        if isinstance(seq, (list, tuple)):
+            seq_ = seq
         elif sep is not None and sep != "":
-            x_ = x.split(sep)
+            seq_ = seq.split(sep)
         else:
-            x_ = list(x)
-        xlen = len(x_)
-
-        verbose_flag = verbose if (verbose is not None) else self.verbose
+            seq_ = list(seq)
+        n = len(seq_)
 
         # Initialize an empty list to store the results
         ret = []
 
         # Iterate over prefixes if incremental, else entire string.
         if incremental:
-            prefix_posns = range(2, xlen + 1)
+            prefix_posns = range(2, n + 1)
         else:
-            prefix_posns = [xlen]
+            prefix_posns = [n]
 
         # Iterative over prefixes.
         idx = 0
         for l in prefix_posns:
-            prefix = x_[:l]
+            prefix = seq_[:l]
             # Find best alignment within prefix.
             salign_best = None
             score_best = None
             # Iterate over split/offset points within prefix.
             for k in range(1, len(prefix)):
-                prefix_ = prefix[:k]
-                _suffix = prefix[k:]
+                seq1 = prefix[:k]
+                seq2 = prefix[k:]
 
                 # Use thresholded match function if segment similarities are
                 # bounded below by zero, to penalize spuriously long alignments.
                 self.aligner.match_func = self.match_func_theta
                 align = self.aligner.get_alignment(
-                    prefix_,
-                    _suffix,
+                    seq1,
+                    seq2,
+                    alpha=alpha,
+                    beta=beta,
                     gamma=gamma,
-                    return_indices=True,
                 )
 
                 # Unthresholded alignment score.
@@ -199,14 +212,6 @@ class SelfAligner():
                 )
                 score = float(score)
 
-                # Aligned symbol pairs with scores.
-                alignment_pairs = self.aligner.get_alignment_pairs(
-                    align.seqs[0],
-                    align.seqs[1],
-                )
-                # score = float(score) / min_span_len \
-                #     if min_span_len > 0 else 0.0
-
                 # Exact match alignment score.
                 # note: not normalized by min_span_len
                 self.aligner.match_func = self.match_func_exact
@@ -215,17 +220,23 @@ class SelfAligner():
                     align.seqs[1],
                 )
                 score_exact = float(score_exact)
-                # score_exact = float(score_exact) / min_span_len \
-                #     if min_span_len > 0 else 0.0
 
-                # Penalty for non-contiguity.
-                score_gamma = align.score_gamma
+                # Offsets/gaps in a self-alignment
+                gap_start, gap_end, gap_contig = self.get_gaps(align)
+
+                # Aligned symbol pairs with scores.
+                alignment_pairs = self.aligner.get_alignment_pairs(
+                    align.seqs[0],
+                    align.seqs[1],
+                )
 
                 # Object for this alignment.
                 salign = SelfAlignment(
                     score=score,
                     score_exact=score_exact,
-                    score_gamma=score_gamma,
+                    gap_start=gap_start,
+                    gap_end=gap_end,
+                    gap_contig=gap_contig,
                     x=x,
                     k=k,
                     l=l,
@@ -240,8 +251,8 @@ class SelfAligner():
                     salign_best = salign
                 idx += 1
 
-            if verbose_flag:
-                print(f"prefix len {p}, {salign_best.pprint()}, {score_best}")
+            if verbose:
+                print(f"prefix len {l}, {salign_best.pprint()}, {score_best}")
 
         ret = list(ret)
         heapq.heapify_max(ret)
@@ -255,33 +266,37 @@ class SelfAlignment():
     todo: get aligned character pairs
     """
 
-    def __init__(self, score, score_exact, score_gamma, x, k, l, align,
-                 alignment_pairs):
-        self.score = score  # Alignment score.
-        self.score_exact = score_exact  # Exact match score.
-        self.score_gamma = score_gamma  # Penalty for non-contiguity.
-        self.x = x  # Source string/sequence.
+    def __init__(self, seq, k, l, align, alignment_pairs, score, score_exact,
+                 gap_start, gap_end, gap_contig):
+        self.seq = seq  # Sequence for self-alignment.
         self.k = k  # Split/offset position within prefix.
         self.l = l  # Prefix length.
         self.align = align  # Alignment object (see string2string.alignment).
         self.alignment_pairs = alignment_pairs  # Aligned character pairs with scores.
-        # Lengths of aligned spans, and maximum span length.
+        self.score = score  # Alignment score.
+        self.score_exact = score_exact  # Exact match score.
+        self.gap_start = align.indices[0][0]  # Gap from start of seq1.
+        self.score_gamma = score_gamma  # Penalty for non-contiguity.
+        self.gap_start = gap_start  # Gap from start of seq1.
+        self.gap_end = gap_end  # Gap from end of seq2.
+        self.gap_contig = gap_contig  # Contiguity gap.
+        # Lengths of aligned spans.
         self.span1_len, self.span2_len = self.get_span_lengths(align)
+        # Minimum span length.
         self.min_span_len = min(self.span1_len, self.span2_len)
 
     def __rep__(self):
-        return f"SelfAlignment(score={self.score}, score_exact={self.score_exact}, score_gamma={self.score_gamma}, x={self.x}, k={self.k}, l={self.l}, span1_len={self.span1_len}, span2_len={self.span2_len}, align={self.align})"
+        return f"SelfAlignment(seq={self.seq}, k={self.k}, l={self.l}, align={self.align}, alignment_pairs={self.alignment_pairs}, gap_start={self.gap_start}, gap_end={self.gap_end}, gap_contig={self.gap_contig}, span1_len={self.span1_len}, span2_len={self.span2_len}, min_span_len={self.min_span_len})"
 
     def __str__(self):
-        ret = f"{self.pprint()} (score={self.score:0.3f}, score_exact={self.score_exact}, score_gamma={self.score_gamma:0.3f}, min_span_len={self.min_span_len})"
+        ret = f"{self.pprint()} (score={self.score:0.3f}, score_exact={self.score_exact}, gap_start={self.gap_start}, gap_end={self.gap_end}, gap_contig={self.gap_contig}, min_span_len={self.min_span_len})"
         return ret
 
     def pprint(self, sep=" "):
         # todo: add correspondence indices to aligned spans,
         # ignoring epsilons.
-        x = self.x
+        seq = self.seq
         k = self.k
-        l = self.l
         align = self.align
         align_seqs = align.seqs
         align_indices = align.indices
@@ -293,30 +308,29 @@ class SelfAlignment():
 
         span1, span2 = self.adjust_indices(align, k)
 
-        if isinstance(x, (list, tuple)):
-            x_ = x
+        if isinstance(seq, (list, tuple)):
+            seq_ = seq
         elif sep is not None and sep != "":
-            x_ = x.split(sep)
+            seq_ = seq.split(sep)
         else:
-            x_ = list(x)
+            seq_ = list(seq)
 
         # Place brackets around each aligned span.
-        y = x_[:span1[0]]
+        ret = seq_[:span1[0]]
         if span1[0] < span1[1]:
-            y += ["⟨"] + x_[span1[0]:span1[1]] + ["⟩"]
-        y += x_[span1[1]:span2[0]]
+            ret += ["⟨"] + seq_[span1[0]:span1[1]] + ["⟩"]
+        ret += seq_[span1[1]:span2[0]]
         if span2[0] < span2[1]:
-            y += ["⟨"] + x_[span2[0]:span2[1]] + ["⟩"]
-        y += x_[span2[1]:]
-        y = " ".join(y)
+            ret += ["⟨"] + seq_[span2[0]:span2[1]] + ["⟩"]
+        ret += seq_[span2[1]:]
+        ret = " ".join(ret)
 
-        return y
+        return ret
 
     @classmethod
     def adjust_indices(cls, align, offset):
         """
-        Adjust the indices of an alignment to account for the fact that the
-        beginning of the second string is offset relative to the first string.
+        Adjust the indices of an alignment to account for the fact that the beginning of the second string is offset relative to the first string.
         """
         if align.indices is None:
             return None

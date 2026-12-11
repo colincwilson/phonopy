@@ -6,8 +6,8 @@ import numpy as np
 
 Alignment = namedtuple(
     "Alignment",
-    ["seqs", "indices", "score", "score_gamma", "score_matrix"],
-    defaults=(None, None, 0., 0., None),
+    ["seqs", "indices", "score", "score_matrix"],
+    defaults=(None, None, 0., None),
 )
 
 
@@ -26,10 +26,10 @@ class StringAlignment:
         match_func=None,
     ):
         r"""
-        Arguments:
-            match_weight (int): Weight for a match (default: 1).
-            mismatch_weight (int): Weight for a mismatch (default: -1).
-            gap_weight (int): Weight for a gap (default: -1).
+        Args:
+            match_weight (scalar): Weight for a match (default: 1).
+            mismatch_weight (scalar): Weight for a mismatch (default: -1).
+            gap_weight (scalar): Weight for a gap (default: -1).
             gap_sym (str): Symbol for a gap (default: "-").
             match_func (function): Function that specifies match weights/costs
             for symbol pairs (default: None).
@@ -140,6 +140,10 @@ class StringAlignment:
     ):
         """
         Return pairs of aligned symbols along with their scores.
+
+        Args:
+            seq1: First sequence.
+            seq2: Second sequence.
         """
         alignment_pairs = []
         for c1, c2 in zip(seq1, seq2):
@@ -165,9 +169,9 @@ class NeedlemanWunsch(StringAlignment):
         Reference: [Needleman1970]_
 
         Args:
-            match_weight (float): Weight of a match (default: 1.).
-            mismatch_weight (float): Weight of a mismatch (default: -1.).
-            gap_weight (float): Weight of a gap (default: -1.).
+            match_weight (scalar): Weight of a match (default: 1.).
+            mismatch_weight (scalar): Weight of a mismatch (default: -1.).
+            gap_weight (scalar): Weight of a gap (default: -1.).
             match_func (function): Function that specifies match weights/costs
             for symbol pairs (default: None).
             gap_sym (str): Gap symbol (default: "-").
@@ -192,8 +196,8 @@ class NeedlemanWunsch(StringAlignment):
         Auxilary function, used by get_alignment(), that backtracks in the
         score matrix to get a sequence alignment.
 
-        Arguments:
-            score_matrix (np.ndarray): Score matrix.
+        Args:
+            score_matrix: Score matrix.
             seq1: First sequence.
             seq2: Second sequence.
 
@@ -339,19 +343,23 @@ class SmithWaterman(NeedlemanWunsch):
         gap_weight=-1.,
         gap_sym="-",
         match_func=None,
+        alpha=0.,
+        beta=0.,
         gamma=0.,
     ):
         r"""
         Smith-Waterman algorithm, used for local alignment of sequences.
 
         Arguments:
-            match_weight (int or float): Weight of a match (default: 1).
-            mismatch_weight (int or float): Weight of a mismatch (default: -1).
-            gap_weight (int or float): Weight of a gap (default: -1).
+            match_weight (scalar): Weight of a match (default: 1).
+            mismatch_weight (scalar): Weight of a mismatch (default: -1).
+            gap_weight (scalar): Weight of a gap (default: -1).
             gap_sym (str): Symbol used to represent a gap (default: "-").
             match_func (function): Function that specifies match weights/costs
             for symbol pairs (default: None).
-            gamma (int or float): Weight of trailing gaps in first sequence and leading gaps in second sequence (default: 0); this term is used to penalize non-contiguity in self-alignments.
+            alpha (scalar): Weight of leading gaps in first sequence (default: 0).
+            beta (scalar): Weight of trailing gaps in second sequence (default: 0).
+            gamma (scalar): Weight of trailing gaps in first sequence and leading gaps in second sequence; used to penalize non-contiguity in self-alignments (default: 0).
             
         .. note::
             * The default values are the same as the Needleman-Wunsch algorithm.
@@ -375,7 +383,127 @@ class SmithWaterman(NeedlemanWunsch):
             match_func=match_func,
             gap_sym=gap_sym,
         )
+        self.alpha = alpha
+        self.beta = beta
         self.gamma = gamma
+
+    def get_alignment(
+        self,
+        seq1,
+        seq2,
+        alpha=None,
+        beta=None,
+        gamma=None,
+        return_score_matrix=False,
+    ):
+        r"""
+        Compute the optimal local alignment of two sequences using the Smith-Waterman algorithm.
+
+        Args:
+            seq1: First sequence.
+            seq2: Second sequence.
+            alpha (scalar): Weight of leading gaps in first sequence (default: 0).
+            beta (scalar): Weight of trailing gaps in second sequence (default: 0).
+            gamma (scalar): Weight of trailing gaps in first sequence and leading gaps in second sequence; used to penalize non-contiguity in self-alignments (default: 0).
+            return_score_matrix (bool): Whether to return the score matrix (default: False)
+
+        .. note::
+            * The Smith-Waterman algorithm is a dynamic programming algorithm that finds the optimal local alignment between two strings (or list of strings).
+            * When gamma is less than zero, two penalty terms are applied:
+              - Terminal penalty: gamma * (len1 - i) for ending at position i in seq1 (encourages ending at the last symbol)
+              - Initial penalty: gamma * j for starting at position j in seq2 (encourages starting at the beginning at the first symbol)
+            * The backtrack pointer array tracks the optimal path independently of score matrix values, which may be negative when gamma != 0.
+        """
+        # Use default gamma if not specified.
+        alpha = self.alpha if alpha is None else alpha
+        beta = self.beta if beta is None else beta
+        gamma = self.gamma if gamma is None else gamma
+
+        # Lengths of the sequences.
+        len1 = len(seq1)
+        len2 = len(seq2)
+
+        # Initialize the score matrix and backtrack pointer matrix.
+        # backtract_ptr encodes: 0=start/reset, 1=diag, 2=up (gap in seq2), 3=left (gap in seq1)
+        score_matrix = np.zeros((len1 + 1, len2 + 1))
+        backtrack_ptr = np.zeros((len1 + 1, len2 + 1), dtype=int)
+
+        # Initialize the first row with penalty based on starting position in seq2 (i.e., penalize alignments that do not begin at the start of seq2).
+        if gamma != 0:
+            for j in range(1, len2 + 1):
+                score_matrix[0, j] = gamma * j
+
+        # Initialize the first column with penalty based on starting position in seq1 (i.e., penalize alignments that do not begin at the start of seq1).
+        if alpha != 0:
+            for i in range(1, len1 + 1):
+                score_matrix[i, 0] = alpha * i
+
+        # Track best alignment endpoint with terminal penalty.
+        best_score = float("-inf")
+        best_end = (0, 0)
+
+        # Dynamic programming.
+        for i in range(1, len1 + 1):
+            for j in range(1, len2 + 1):
+                # Get the scores of the three possible paths.
+                match_score = score_matrix[i - 1, j - 1] + \
+                    self.get_match_weight(seq1[i - 1], seq2[j - 1])
+                delete_score = score_matrix[i - 1, j] + \
+                    self.get_gap_weight(seq1[i - 1])
+                insert_score = score_matrix[i, j - 1] + \
+                    self.get_gap_weight(seq2[j - 1])
+
+                # Option to reset alignment (start fresh)
+                # Starting after i symbols of seq1 and j symbols of seq2 is penalized linearly by alpha and gamma, respectively.
+                reset_score = alpha * i + gamma * j
+
+                # Determine the maximum score and corresponding direction.
+                max_score = reset_score
+                direction = 0  # 0 = START/RESET
+
+                if match_score > max_score:
+                    max_score, direction = match_score, 1
+                if delete_score > max_score:
+                    max_score, direction = delete_score, 2
+                if insert_score > max_score:
+                    max_score, direction = insert_score, 3
+
+                # Fill the score matrix and pointer matrix.
+                score_matrix[i, j] = max_score
+                backtrack_ptr[i, j] = direction
+
+                # Evaluate terminal score (penalty for not reaching end of seq1).
+                # Also penalize linearly (beta) for not reaching end of seq2.
+                terminal_score = max_score + gamma * (len1 - i) + \
+                    beta * (len2 - j)
+
+                if terminal_score > best_score:
+                    best_score = terminal_score
+                    best_end = (i, j)
+
+        #print(best_score, best_end)
+
+        # Get the alignment using the backtrack pointer matrix.
+        align = self.backtrack(
+            backtrack_ptr,
+            seq1,
+            seq2,
+            best_end=best_end,
+        )
+
+        # Offsets/gaps in alignment.
+        start_gap, end_gap, contig_gap = self.get_gaps(align)
+        align = align._replace(
+            start_gap=start_gap,
+            end_gap=end_gap,
+            contig_gap=contig_gap,
+        )
+
+        # Score matrix.
+        if return_score_matrix:
+            align = align._replace(score_matrix=score_matrix)
+
+        return align
 
     def backtrack(
         self,
@@ -383,17 +511,15 @@ class SmithWaterman(NeedlemanWunsch):
         seq1,
         seq2,
         best_end=None,
-        return_indices=False,
     ):
         """
-        Backtrack through the alignment using pointer matrix instead of score matrix.
+        Backtrack through alignment using pointer matrix.
 
         Args:
             backtrack_ptr: Backtrack pointer matrix (0=start/reset, 1=diag, 2=up, 3=left).
             seq1: First sequence.
             seq2: Second sequence.
             best_end: Tuple (i, j) indicating the ending position of the best alignment.
-            return_indices: Whether to return the start/end indices of the aligned substrings.
 
         .. note::
             * This version uses the backtrack pointer matrix instead of the score matrix values.
@@ -441,117 +567,8 @@ class SmithWaterman(NeedlemanWunsch):
         aligned_seq1 = tuple(aligned_seq1)
         aligned_seq2 = tuple(aligned_seq2)
 
-        if return_indices:
-            align = Alignment(seqs=(aligned_seq1, aligned_seq2),
-                              indices=((i, end_i), (j, end_j)))
-        else:
-            align = Alignment(seqs=(aligned_seq1, aligned_seq2))
+        align = Alignment(seqs=(aligned_seq1, aligned_seq2),
+                          indices=((i, end_i), (j, end_j)))
 
         # Return the aligned sequences, optionally with range indices.
-        return align
-
-    def get_alignment(
-        self,
-        seq1,
-        seq2,
-        gamma=None,
-        return_indices=False,
-        return_score_matrix=False,
-    ):
-        r"""
-        Compute the optimal local alignment of two sequences using the Smith-Waterman algorithm.
-
-        Args:
-            seq1: First sequence.
-            seq2: Second sequence.
-            gamma: Penalty for alignments that do not end with the last symbol of seq1 or start with the first symbol of seq2, applied as a linear function of gap lengths.
-            return_indices: Whether to return the start/end indices of the aligned substrings (default: False)
-            return_score_matrix: Whether to return the score matrix (default: False)
-
-        .. note::
-            * The Smith-Waterman algorithm is a dynamic programming algorithm that finds the optimal local alignment between two strings (or list of strings).
-            * When gamma is less than zero, two penalty terms are applied:
-              - Terminal penalty: gamma * (len1 - i) for ending at position i in seq1 (encourages ending at the last symbol)
-              - Initial penalty: gamma * j for starting at position j in seq2 (encourages starting at the beginning at the first symbol)
-            * The backtrack pointer array tracks the optimal path independently of score matrix values, which may be negative when gamma != 0.
-        """
-        # Use default gamma if not specified.
-        if gamma is None:
-            gamma = self.gamma
-
-        # Lengths of the sequences.
-        len1 = len(seq1)
-        len2 = len(seq2)
-
-        # Initialize the score matrix and backtrack pointer matrix.
-        # backtract_ptr encodes: 0=start/reset, 1=diag, 2=up (gap in seq2), 3=left (gap in seq1)
-        score_matrix = np.zeros((len1 + 1, len2 + 1))
-        backtrack_ptr = np.zeros((len1 + 1, len2 + 1), dtype=int)
-
-        # Initialize the first row with penalty based on starting position in seq2 (i.e., penalize alignments that do not begin at the start of seq2).
-        if gamma != 0:
-            for j in range(1, len2 + 1):
-                score_matrix[0, j] = gamma * j
-
-        # Track best alignment endpoint with terminal penalty.
-        best_score = float("-inf")
-        best_end = (0, 0)
-
-        # Dynamic programming.
-        for i in range(1, len1 + 1):
-            for j in range(1, len2 + 1):
-                # Get the scores of the three possible paths.
-                match_score = score_matrix[i - 1, j - 1] + \
-                    self.get_match_weight(seq1[i - 1], seq2[j - 1])
-                delete_score = score_matrix[i - 1, j] + \
-                    self.get_gap_weight(seq1[i - 1])
-                insert_score = score_matrix[i, j - 1] + \
-                    self.get_gap_weight(seq2[j - 1])
-
-                # Option to reset alignment (start fresh)
-                reset_score = gamma * j if gamma != 0 else 0.
-
-                # Determine the maximum score and corresponding direction.
-                max_score = reset_score
-                direction = 0  # 0 = START/RESET
-
-                if match_score > max_score:
-                    max_score, direction = match_score, 1
-                if delete_score > max_score:
-                    max_score, direction = delete_score, 2
-                if insert_score > max_score:
-                    max_score, direction = insert_score, 3
-
-                # Fill the score matrix and pointer matrix.
-                score_matrix[i, j] = max_score
-                backtrack_ptr[i, j] = direction
-
-                # Evaluate terminal score (penalty for not reaching end of seq1).
-                terminal_score = max_score + gamma * (
-                    len1 - i) if gamma != 0 else max_score
-
-                if terminal_score > best_score:
-                    best_score = terminal_score
-                    best_end = (i, j)
-
-        #print(best_score, best_end)
-
-        # Get the alignment using the backtrack pointer matrix.
-        align = self.backtrack(
-            backtrack_ptr,
-            seq1,
-            seq2,
-            best_end=best_end,
-            return_indices=return_indices,
-        )
-
-        # Calculate total gamma penalty for the alignment based on its start and end positions.
-        if gamma != 0:
-            (start_i, end_i), (start_j, end_j) = align.indices
-            score_gamma = gamma * (len1 - end_i) + gamma * start_j
-            align = align._replace(score_gamma=score_gamma)
-
-        if return_score_matrix:
-            align = align._replace(score_matrix=score_matrix)
-
         return align
