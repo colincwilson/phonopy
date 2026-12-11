@@ -323,7 +323,7 @@ class SelfAlignment():
         if span2[0] < span2[1]:
             seq_[span2[0]] = "⟨=" + seq_[span2[0]]
             seq_[span2[1] - 1] = seq_[span2[1] - 1] + "=⟩"
-        seq_[span1[0]] = "[=" + seq_[span1[0]]
+        seq_[0] = "[=" + seq_[0]
         seq_[k] = "|=" + seq_[k]
         seq_[l - 1] = seq_[l - 1] + "=]"
         ret = " ".join(seq_)
@@ -359,6 +359,7 @@ if __name__ == "__main__":
     bos = phon_config.bos
     eos = phon_config.eos
 
+    # Edit example.
     aligner = Aligner(epsilon=phon_config.epsilon)
     x_str = strings.str_split(f"{bos}satu{eos}")
     y_str = strings.str_split(f"{bos}satuɲa{eos}")
@@ -371,9 +372,11 @@ if __name__ == "__main__":
     # Self-alignment examples.
     self_aligner = SelfAligner(epsilon=phon_config.epsilon)
 
-    x = "mloya-mlayu"  # Javanes echo reduplication.
-
-    xs = ["abcdcdab", "ababcd"]
+    xs = [
+        "satu-satuɲa", "kəkaseh-kəkaseh", "sə-səpet", "asal-usol",
+        "llama-llama", "doggy-oggy", "piggy-wiggy", "snalnal", "snalfak",
+        "wofewo", "mloya-mlayu", "abcdcdab", "ababcd"
+    ]
     for x in xs:
         x = x.replace("-", "")
         x = strings.str_sep(x)
@@ -381,19 +384,6 @@ if __name__ == "__main__":
         salign = self_aligner.get_alignment(x, gamma=0.0)[0]
         print(salign)
 
-    sys.exit(0)
-
-    examples = [
-        "satu-satuɲa", "kəkaseh-kəkaseh", "sə-səpet", "asal-usol",
-        "llama-llama", "doggy-oggy", "piggy-wiggy", "snalnal", "snalfak",
-        "wofewo"
-    ]
-    x = examples[2]
-    x = [x[i] for i in range(len(x)) if x[i] != "-"]
-    x = "".join(x)
-    print(x)
-    salign = self_aligner.get_alignment(x, sep="", incremental=False)[0]
-    print(salign)
     sys.exit(0)
 
     #x = "s a t u s a t u ɲ a"
